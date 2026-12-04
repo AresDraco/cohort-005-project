@@ -3,6 +3,7 @@ import { Link, useFetcher, useNavigate } from "react-router";
 import { toast } from "sonner";
 import type { Route } from "./+types/courses.$slug.lessons.$lessonId";
 import { getCurrentUserId } from "~/lib/session";
+import { triggerDiscussionReply } from "~/lib/knock.PROTOTYPE.server"; // PROTOTYPE
 import { getAccess, requireContentAccess } from "~/lib/access.server";
 import { renderComment } from "~/lib/comment-markdown.server";
 import {
@@ -900,12 +901,26 @@ export async function action({ params, request }: Route.ActionArgs) {
         if (!parsed.success) {
           return { ok: false, error: "Enter a comment before posting." };
         }
-        createComment(
+        const created = createComment(
           currentUserId,
           lessonId,
           parsed.data.parentId ?? null,
           parsed.data.body
         );
+        // PROTOTYPE: Knock spike — Discussion Reply → question author.
+        if (created.parentId !== null) {
+          const question = getCommentById(created.parentId);
+          if (question) {
+            await triggerDiscussionReply({
+              questionAuthorId: question.userId,
+              replierId: currentUserId,
+              lessonId,
+              commentId: created.id,
+              body: created.body,
+              url: new URL(request.url).pathname,
+            });
+          }
+        }
         return { ok: true };
       }
 
